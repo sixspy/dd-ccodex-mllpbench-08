@@ -190,6 +190,17 @@ th {
   color: #ffe0a8;
 }
 
+.pill.danger {
+  background: #4d1f24;
+  color: #ffc4d0;
+  border: 1px solid var(--danger);
+}
+
+.pill.wired {
+  background: var(--pill-ok);
+  color: #b8f0d8;
+}
+
 .pill.stub {
   background: #3a2430;
   color: #ffc4d0;
@@ -335,6 +346,23 @@ th {
 
 .reject-gallery .danger-line {
   color: var(--danger);
+}
+
+.policy-line {
+  margin: 0.25rem 0 0;
+  font-size: 0.78rem;
+}
+
+.report-row {
+  border-top: 1px solid #243044;
+  padding: 0.4rem 0;
+}
+
+.reason-banner {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
 }
 
 /* utility spacing helpers */

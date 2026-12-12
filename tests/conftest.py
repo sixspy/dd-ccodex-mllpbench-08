@@ -19,6 +19,8 @@ from mllpbench.app import app  # noqa: E402
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     db_file = tmp_path / "test.sqlite"
+    if db_file.exists():
+        db_file.unlink()
     monkeypatch.setenv("MLLPBENCH_DB", str(db_file))
     monkeypatch.setenv("MLLPBENCH_FIXTURES", str(ROOT / "fixtures"))
     from mllpbench.api import deps

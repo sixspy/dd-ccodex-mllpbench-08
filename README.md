@@ -53,3 +53,14 @@ python scripts/count_loc.py
 ## 切口空桩（段型目录）
 
 共 15 个 slug，见 `ops/plans/50-52_系统存储_畸形字节流_三仓切口规划.md` 中 `51-mllpbench` 表；`wired()` 均为 `false`，供后续功能题埋雷。
+
+## 切口 mllpbench-08 · OBR 集号断层禁链式落册（已接线）
+
+**敲定口径（甲路径，单选，禁止甲乙并用）**：同组多段 HL7 化验报文只要检出 OBR 集号字节断层跳号（如 1 直跳 3、缺 2 号），**整组化验链全部连坐作废**——正式落地册零增、断链单段不放行，全组逐帧写入拒收廊留证计数；集号连续且解码完备的合规组照常落册，两册账目互不串行。
+
+- 复现样本：`fixtures/bytes/ML-OBR-08.b64`（断层组 OBR08A/B/C）、`ML-OBR-08-OK.b64`（1,2,3 连续对照组），生成器 `tools/make_ml_obr_08.py`
+- 回放端点：`POST /api/ingest/case/ml-obr-08`（连坐）、`POST /api/ingest/case/ml-obr-08-ok`（落册）
+- 组守卫：`backend/mllpbench/ledger/obr_guard.py`；集号审计 `audit_obr_sets`（严格 1,2,3… 连续）
+- 并发双投：`SqliteStore.transaction()` 写锁 + `BEGIN IMMEDIATE` 原子提交，两路断层报告并发投递均不得落册
+- 压测风暴：`backend/mllpbench/ingest/storm_guard.py` 按 `MLLPBENCH_STORM_MEM_LIMIT_MB`（默认 256MB）卡内存预算，超限即拒；组窗口受 `MLLPBENCH_GROUP_FRAME_LIMIT`（默认 64 帧）约束
+- 五页落幕检查：`python -I tools/audit_five_pages.py`；压测实测：`python -I tools/storm_run.py`

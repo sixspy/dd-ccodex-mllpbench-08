@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 from pathlib import Path
 
-from fastapi import Body, Depends, FastAPI
+from fastapi import Body, Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -16,12 +16,13 @@ from mllpbench.hl7.message_builder import build_oru_r01
 from mllpbench.hl7.segment_lexicon import CLINICAL_NOTES, all_segments, lookup_field_help
 from mllpbench.ingest.hex_preview import hex_dump
 from mllpbench.ingest.pipeline import IngestPipeline
+from mllpbench.ingest.storm_guard import memory_snapshot
 from mllpbench.ledger.archive_reader import ArchiveReader
 from mllpbench.ledger.status_codes import STATUS_LABELS
 from mllpbench.router.narratives import ROUTE_NARRATIVES
 from mllpbench.router.profiles import PROFILES
 from mllpbench.seg_catalog.registry import catalog_summary, list_catalog
-from mllpbench.settings import HOST_PORT, STATIC_DIR
+from mllpbench.settings import HOST_PORT, MLLPBENCH_FIXTURES, STATIC_DIR
 from mllpbench.store.repos import MessageRepo, PatientRepo, QueueStatsRepo, RejectRepo
 
 
@@ -128,7 +129,15 @@ def create_app() -> FastAPI:
     @app.get("/api/rejects")
     def rejects(user: dict = Depends(require_user)):
         store = get_store()
-        return {"rows": RejectRepo(store).recent()}
+        rows = RejectRepo(store).recent()
+        reason_rows = store.fetchall(
+            "SELECT reason, COUNT(*) AS c FROM reject_corridor GROUP BY reason ORDER BY c DESC"
+        )
+        return {"rows": rows, "reason_counts": {r["reason"]: r["c"] for r in reason_rows}}
+
+    @app.get("/api/storm/memory")
+    def storm_memory(user: dict = Depends(require_user)):
+        return memory_snapshot()
 
     @app.get("/api/archive")
     def archive(user: dict = Depends(require_user)):
@@ -174,6 +183,38 @@ def create_app() -> FastAPI:
         pipe = IngestPipeline(get_store())
         report = pipe.ingest_text(text, source_facility="LAB")
         return {"ok": True, "payload_text": text, "report": report.__dict__}
+
+    def _load_case_b64(name: str) -> bytes:
+        path = MLLPBENCH_FIXTURES / "bytes" / name
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail=f"样本缺失：{name}")
+        return base64.b64decode(path.read_text(encoding="utf-8").strip())
+
+    @app.post("/api/ingest/case/ml-obr-08")
+    def ingest_case_obr08(user: dict = Depends(require_user)):
+        """切口 mllpbench-08 复现：OBR 集号 1→3 跳号的同组报文流（甲路径整组连坐）。"""
+        raw = _load_case_b64("ML-OBR-08.b64")
+        pipe = IngestPipeline(get_store())
+        reports = pipe.ingest_bytes(raw, source_facility="LAB")
+        return {
+            "ok": True,
+            "case_id": "mllpbench-08",
+            "policy": "group_purge",
+            "reports": [item.__dict__ for item in reports],
+            "hex_preview": hex_dump(raw, max_bytes=256),
+        }
+
+    @app.post("/api/ingest/case/ml-obr-08-ok")
+    def ingest_case_obr08_ok(user: dict = Depends(require_user)):
+        """对照组：集号 1,2,3 连续的合规组，应照常写入正式落地册。"""
+        raw = _load_case_b64("ML-OBR-08-OK.b64")
+        pipe = IngestPipeline(get_store())
+        reports = pipe.ingest_bytes(raw, source_facility="LAB")
+        return {
+            "ok": True,
+            "case_id": "mllpbench-08-ok",
+            "reports": [item.__dict__ for item in reports],
+        }
 
     @app.post("/api/tools/wrap")
     def wrap_tool(body: IngestTextBody, user: dict = Depends(require_user)):

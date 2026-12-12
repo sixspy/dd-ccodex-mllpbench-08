@@ -16,3 +16,8 @@ STATIC_DIR = ROOT / "static"
 HOST_PORT = 15426
 QUEUE_SOFT_LIMIT = 500
 QUEUE_HARD_LIMIT = 800
+
+# 切口 mllpbench-08：同组化验链的帧数上限（有界窗口，压测风暴下不允许无界堆积）
+GROUP_FRAME_LIMIT = int(os.environ.get("MLLPBENCH_GROUP_FRAME_LIMIT", "64"))
+# 当班内存上限（MB）：持续灌入断层检验包的压测风暴下，进程常驻内存不得突破
+STORM_MEMORY_LIMIT_MB = int(os.environ.get("MLLPBENCH_STORM_MEM_LIMIT_MB", "256"))

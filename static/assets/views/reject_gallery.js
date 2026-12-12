@@ -2,7 +2,7 @@
   window.RejectGalleryView = {
     props: ["refreshTick"],
     data: function () {
-      return { rows: [], archive: [] };
+      return { rows: [], archive: [], reasonCounts: {} };
     },
     watch: {
       refreshTick: function () {
@@ -17,6 +17,7 @@
         const rej = await window.MllpApi.rejects();
         if (rej.status === 200) {
           this.rows = rej.data.rows || [];
+          this.reasonCounts = rej.data.reason_counts || {};
         }
         const arc = await window.MllpApi.archive();
         if (arc.status === 200) {
@@ -28,15 +29,22 @@
     <section class="panel reject-gallery">
       <header>
         <h2>拒收廊与归档旁路</h2>
-        <p class="muted">在途与归档分栏展示，避免 archive_mix 混读。</p>
+        <p class="muted">在途与归档分栏展示，避免 archive_mix 混读；OBR 断层组按甲路径整组留证计数。</p>
       </header>
+      <div class="reason-banner" v-if="Object.keys(reasonCounts).length">
+        <strong>留证计数：</strong>
+        <span v-for="(c, reason) in reasonCounts" :key="reason"
+          :class="reason === 'obr_set_break_group_purge' ? 'pill danger' : 'pill warn'">
+          {{ reason }} × {{ c }}
+        </span>
+      </div>
       <div class="split">
         <div>
           <h3>拒收廊</h3>
           <ul class="timeline">
             <li v-for="row in rows" :key="row.id">
               <strong>{{ row.control_id || '（无控制号）' }}</strong>
-              <span>{{ row.reason }}</span>
+              <span :class="row.reason === 'obr_set_break_group_purge' ? 'danger-line' : ''">{{ row.reason }}</span>
               <small>{{ row.created_at }}</small>
             </li>
           </ul>

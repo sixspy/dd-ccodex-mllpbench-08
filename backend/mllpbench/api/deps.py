@@ -2,20 +2,23 @@
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
+from pathlib import Path
 
 from fastapi import Header, HTTPException
 
 from mllpbench.security.auth import AuthService
-from mllpbench.settings import MLLPBENCH_DB, MLLPBENCH_FIXTURES
 from mllpbench.store.bootstrap import bootstrap_store
 from mllpbench.store.sqlite_store import SqliteStore
 
 
 @lru_cache(maxsize=1)
 def get_store() -> SqliteStore:
-    store = SqliteStore(MLLPBENCH_DB)
-    bootstrap_store(store, MLLPBENCH_FIXTURES)
+    db_path = Path(os.environ.get("MLLPBENCH_DB", "data/mllpbench.sqlite"))
+    fixtures = Path(os.environ.get("MLLPBENCH_FIXTURES", "fixtures"))
+    store = SqliteStore(db_path)
+    bootstrap_store(store, fixtures)
     return store
 
 

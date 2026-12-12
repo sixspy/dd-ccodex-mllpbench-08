@@ -65,5 +65,14 @@
     routerProfiles: function () {
       return request("/api/router/profiles");
     },
+    replayCaseObr08: function () {
+      return request("/api/ingest/case/ml-obr-08", { method: "POST", body: "{}" });
+    },
+    replayCaseObr08Ok: function () {
+      return request("/api/ingest/case/ml-obr-08-ok", { method: "POST", body: "{}" });
+    },
+    stormMemory: function () {
+      return request("/api/storm/memory");
+    },
   };
 })();

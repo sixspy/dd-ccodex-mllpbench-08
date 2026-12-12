@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 from mllpbench.hl7.constants import ACK_CODES
-from mllpbench.hl7.scanner import Hl7Message
+from mllpbench.hl7.scanner import Hl7Message, Hl7Segment
 
 
 def validate_structure(msg: Hl7Message) -> list[str]:
@@ -48,18 +50,62 @@ def validate_ack_code(code: str) -> list[str]:
     return []
 
 
-def validate_obr_chain(msg: Hl7Message) -> list[str]:
-    prev = None
-    issues: list[str] = []
-    for seg in msg.segments:
-        if seg.name != "OBR":
+@dataclass
+class ObrSetAudit:
+    """单条消息内 OBR 集号字节段的审计结果。"""
+
+    set_ids: list[str] = field(default_factory=list)
+    complete: bool = True
+    issues: list[str] = field(default_factory=list)
+
+    @property
+    def has_obr(self) -> bool:
+        return bool(self.set_ids)
+
+
+def audit_obr_sets(msg: Hl7Message) -> ObrSetAudit:
+    """审计 OBR-1 集号：必须从 1 起逐段 +1，缺号/跳号/重复/非数字均判断层。
+
+    甲路径口径下，集号序列只允许 1,2,3… 严格连续；
+    任何缺口（如 1 直跳 3）都是 OBR 集号断层，触发整组连坐。
+    """
+    audit = ObrSetAudit()
+    obr_segments = [seg for seg in msg.segments if seg.name == "OBR"]
+    audit.set_ids = [
+        seg.fields[1] if len(seg.fields) > 1 else "" for seg in obr_segments
+    ]
+    if not obr_segments:
+        return audit
+    prev: int | None = None
+    for raw_id in audit.set_ids:
+        if not raw_id:
+            audit.complete = False
+            audit.issues.append("obr_set_empty")
+            prev = None
             continue
-        set_id = seg.fields[1] if len(seg.fields) > 1 else ""
-        if prev is not None and set_id:
-            try:
-                if int(set_id) != int(prev) + 1:
-                    issues.append(f"obr_set_jump:{prev}->{set_id}")
-            except ValueError:
-                issues.append("obr_set_non_numeric")
-        prev = set_id or prev
-    return issues
+        try:
+            value = int(raw_id)
+        except ValueError:
+            audit.complete = False
+            audit.issues.append("obr_set_non_numeric")
+            prev = None
+            continue
+        if value <= 0:
+            audit.complete = False
+            audit.issues.append(f"obr_set_non_positive:{raw_id}")
+            prev = value
+            continue
+        if prev is None:
+            if value != 1:
+                audit.complete = False
+                audit.issues.append(f"obr_set_start:{raw_id}")
+        elif value != prev + 1:
+            audit.complete = False
+            audit.issues.append(f"obr_set_jump:{prev}->{raw_id}")
+        prev = value
+    return audit
+
+
+def validate_obr_chain(msg: Hl7Message) -> list[str]:
+    """兼容旧调用：返回 OBR 集号断层问题码列表。"""
+    return audit_obr_sets(msg).issues
